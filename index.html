@@ -94,6 +94,29 @@ function onMotion(e){
   const t=performance.now();motion.hist.push({t,m});
   while(motion.hist.length&&t-motion.hist[0].t>700)motion.hist.shift();
   if(G.state==='waiting'&&m>13)hookAttempt();
+  swingCast(r.alpha||0,t);
+}
+/* Cast gesture: swing the phone back, then whip it forward (a pitch rotation that reverses). */
+const SW={phase:0,sign:0,p1:0,p2:0,t:0};
+function swingCast(ax,t){
+  if(G.state!=='idle'||G.stateT<0.6||G.showLog||G.armed){SW.phase=0;return;}
+  const a=Math.abs(ax),sg=Math.sign(ax);
+  if(SW.phase===0){
+    if(a>110){SW.phase=1;SW.sign=sg;SW.p1=a;SW.p2=0;SW.t=t;}
+    return;
+  }
+  if(t-SW.t>1300){SW.phase=0;return;}
+  if(SW.phase===1){
+    if(sg===SW.sign){if(a>60)SW.t=t;SW.p1=Math.max(SW.p1,a);}
+    else if(a>110){SW.phase=2;SW.p2=a;SW.t=t;}
+    return;
+  }
+  /* phase 2: forward whip; release the line just after its peak */
+  if(sg!==SW.sign&&a>=SW.p2){SW.p2=a;SW.t=t;return;}
+  if(sg===SW.sign||a<SW.p2*0.6){
+    const pk=Math.max(SW.p1,SW.p2);SW.phase=0;
+    doCast((pk-150)/600);
+  }
 }
 function onOrient(e){if(e.gamma!=null)motion.tilt=clamp(e.gamma/28,-1,1);}
 async function askMotion(){
@@ -210,7 +233,7 @@ function pointerEnd(e){
     let peak=0;for(const h of motion.hist)peak=Math.max(peak,h.m);
     pw=Math.max(pw,(peak-12)/38);
     if(pw>0.04)doCast(pw);
-    else say(motion.on?'Hold the screen, swing the phone, then let go':'Flick upward to cast');
+    else say(motion.on?'Swing the phone back, then whip it forward':'Flick upward to cast');
   }
 }
 cv.addEventListener('pointerup',pointerEnd);cv.addEventListener('pointercancel',pointerEnd);
@@ -362,7 +385,7 @@ function drawRings(){
 }
 function rodTip(){
   let y=H*0.6,x=W*0.46+G.tilt*W*0.22;
-  if(G.state==='idle'&&G.armed)y=H*0.68;
+  if(G.state==='idle'&&(G.armed||SW.phase>0))y=H*0.72;
   if(G.state==='casting')y=lerp(H*0.68,H*0.56,clamp(G.stateT/0.15,0,1));
   if(G.state==='fight'){y+=G.T*H*0.035;x+=G.fx*W*0.04*G.T;}
   return {x,y};
@@ -394,15 +417,16 @@ function drawHUD(){
     txt('Your phone is the fishing rod',W/2,H*0.3+40,Math.min(18,W*0.047),'#ffd9a0',null,600);
     drawFish(SPECIES[6],W/2,H*0.5+Math.sin(G.time*2)*6,Math.min(200,W*0.5));
     pill('Tap to start',W/2,H*0.7+Math.sin(G.time*3)*3,20,'#0b2038','#ffd9a0');
-    txt('Swing to cast, jerk to hook, tilt and reel to land it',W/2,H*0.7+50,Math.min(14,W*0.036),'rgba(255,255,255,0.8)',null,500);
+    txt('Swing back and whip forward to cast, jerk to hook, reel it in',W/2,H*0.7+50,Math.min(14,W*0.036),'rgba(255,255,255,0.8)',null,500);
     txt('Hold on tight when you swing!',W/2,H*0.7+74,Math.min(14,W*0.036),'rgba(255,255,255,0.8)',null,500);
     return;
   }
   if(s==='idle'){
     const b=logBtn(),n=Object.keys(LOG).length;
     ctx.fillStyle='rgba(8,18,34,0.72)';rr(b.x,b.y,b.w,b.h,18);ctx.fill();txt('Log '+n+'/'+SPECIES.length,b.x+b.w/2,b.y+b.h/2+1,14);
-    if(G.armed)pill(mo?'Swing forward and let go!':'Flick up and let go!',W/2,H*0.2,17,'#0b2038','#ffd9a0');
-    else pill(mo?'Hold the screen, swing, let go to cast':'Flick upward to cast',W/2,H*0.2,16);
+    if(SW.phase>0)pill('Now whip it forward!',W/2,H*0.2,18,'#0b2038','#ffd9a0');
+    else if(G.armed)pill(mo?'Swing forward and let go!':'Flick up and let go!',W/2,H*0.2,17,'#0b2038','#ffd9a0');
+    else pill(mo?'Swing the phone back, then whip it forward':'Flick upward to cast',W/2,H*0.2,16);
     txt('Cast farther for rarer fish',W/2,H*0.2+34,13,'rgba(255,255,255,0.75)',null,500);
   }
   if(s==='casting'||s==='waiting')txt(G.castDist+' m',W/2,34,22,'#fff',null,800);
