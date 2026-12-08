@@ -611,7 +611,7 @@ function drawHUD(){
     btn('Travel',x0,14,bw,36,()=>{G.ui='map';});
     btn('Shop',x0+bw+gap,14,bw,36,()=>{G.ui='shop';});
     btn('Log',x0+2*(bw+gap),14,bw,36,()=>{G.ui='log';G.logTab=S.loc;});
-    txt(curLoc().name,W/2,70,13,'rgba(255,255,255,0.9)',null,600);
+    txt(curLoc().name+'  ·  '+rod().name+' casts up to '+rod().range+' m',W/2,70,12,'rgba(255,255,255,0.9)',null,600,W-24);
     if(SW.phase>0)pill('Now whip it forward!',W/2,H*0.2,18,'#0b2038','#ffd9a0');
     else if(G.armed)pill(mo?'Swing forward and let go!':'Flick up and let go!',W/2,H*0.2,17,'#0b2038','#ffd9a0');
     else pill(mo?'Swing the phone back, then whip it forward':'Flick upward to cast',W/2,H*0.2,16);
@@ -619,7 +619,13 @@ function drawHUD(){
     btn(gear,16,H-54,W-32,38,()=>{G.ui='shop';},{size:13,fg:'rgba(255,255,255,0.9)'});
     if(got===0)txt('Sell your catch for coins, then visit the Shop',W/2,H-70,12,'rgba(255,255,255,0.75)',null,500,W-24);
   }
-  if(s==='casting'||s==='waiting')txt(G.castDist+' m',W/2,34,22,'#fff',null,800);
+  if(s==='casting'||s==='waiting'){
+    txt(G.castDist+' m',W/2,30,22,'#fff',null,800);
+    const full=G.power>=0.995,bw=120,bx=W/2-bw/2;
+    ctx.fillStyle='rgba(8,18,34,0.6)';rr(bx,48,bw,8,4);ctx.fill();
+    ctx.fillStyle=full?'#ffd166':'#52d681';rr(bx,48,Math.max(8,bw*G.power),8,4);ctx.fill();
+    txt(full?'Full power! '+rod().name+' tops out at '+rod().range+' m':Math.round(G.power*100)+'% power  ·  '+rod().name+' max '+rod().range+' m',W/2,68,11,'rgba(255,255,255,0.9)',null,600,W-24);
+  }
   if(s==='waiting'){
     if(G.bite>0){
       const k=1+0.12*Math.sin(G.time*30);
