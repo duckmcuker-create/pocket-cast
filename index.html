@@ -97,6 +97,7 @@ try{
 }catch(e){}
 for(const k of ['rod','line','lure'])if(!gearBy(k,S.eq[k]))S.eq[k]=GEAR[k][0].id;
 if(!LOCS.find(l=>l.id===S.loc))S.loc='pond';
+if(!S.radio)S.radio='off';
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(S));}catch(e){}}
 const curLoc=()=>LOCS.find(l=>l.id===S.loc);
 const rod=()=>gearBy('rod',S.eq.rod),line=()=>gearBy('line',S.eq.line),lure=()=>gearBy('lure',S.eq.lure);
@@ -144,6 +145,64 @@ function noise(dur,vol,freq){
   s.connect(f);f.connect(g);g.connect(ac.destination);s.start();
 }
 function buzz(p){try{if(navigator.vibrate)navigator.vibrate(p);}catch(e){}}
+
+/* ---------- radio: music generated on the fly ---------- */
+const RADIO=[{id:'off',name:'Radio off'},{id:'lofi',name:'Lakeside Lo-fi'},{id:'folk',name:'Campfire Folk'},{id:'drift',name:'Deep Drift'}];
+let mGain=null,mStep=0,mNext=0,mTimer=null,mBuf=null;
+const mf=n=>440*Math.pow(2,(n-69)/12);
+function mNote(n,t,dur,type,vol,atk,cut){
+  const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=mf(n);
+  g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vol,t+atk);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  let out=o;if(cut){const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=cut;o.connect(f);out=f;}
+  out.connect(g);g.connect(mGain);o.start(t);o.stop(t+dur+0.05);
+}
+function mNoise(t,dur,vol,type,freq){
+  if(!mBuf){mBuf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=mBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;}
+  const s=ac.createBufferSource();s.buffer=mBuf;const f=ac.createBiquadFilter();f.type=type;f.frequency.value=freq;
+  const g=ac.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  s.connect(f);f.connect(g);g.connect(mGain);s.start(t,Math.random()*0.5,dur+0.05);
+}
+function mKick(t){
+  const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(120,t);o.frequency.exponentialRampToValueAtTime(45,t+0.12);
+  g.gain.setValueAtTime(0.3,t);g.gain.exponentialRampToValueAtTime(0.0001,t+0.22);o.connect(g);g.connect(mGain);o.start(t);o.stop(t+0.25);
+}
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const STATION={
+  lofi:{dur:0.4,play(step,t){
+    const ch=[[50,53,57,60],[43,47,50,53],[48,52,55,59],[45,48,52,55]][Math.floor(step/8)%4],s=step%8;
+    if(s%2)t+=0.07;
+    if(s===0||s===3)ch.forEach(n=>mNote(n+12,t,1.6,'triangle',0.04,0.02,900));
+    if(s===0||s===5){mNote(ch[0]-12,t,0.7,'sine',0.15,0.01);mKick(t);}
+    if(s===2||s===6)mNoise(t,0.15,0.06,'bandpass',1800);
+    mNoise(t,0.04,0.02,'highpass',7000);
+    if(Math.random()<0.3)mNote(pick([62,65,67,69,72,74])+12,t,0.6,'sine',0.045,0.01);
+  }},
+  folk:{dur:0.3,play(step,t){
+    const ch=[[43,47,50],[48,52,55],[43,47,50],[50,54,57]][Math.floor(step/8)%4],s=step%8;
+    mNote(ch[[0,2,1,2,0,2,1,2][s]]+12,t,0.9,'triangle',0.08,0.005,2200);
+    if(s===0)mNote(ch[0]-12,t,1.2,'sine',0.13,0.01);
+    if(s%2===0&&Math.random()<0.25)mNote(pick([67,69,71,74,76,79])+12,t,0.5,'triangle',0.05,0.005,3000);
+  }},
+  drift:{dur:1,play(step,t){
+    if(step%8===0){const ch=[[45,52,55,59,60],[41,48,52,57],[48,52,55,59],[40,47,50,55]][Math.floor(step/8)%4];
+      ch.forEach(n=>{mNote(n+12,t,9.5,'sine',0.05,3);mNote(n+12.08,t,9.5,'triangle',0.012,3.5,700);});}
+    if(Math.random()<0.25)mNote(pick([72,76,79,81,84,88]),t+Math.random()*0.5,3,'sine',0.035,0.01);
+  }}
+};
+function radioTick(){
+  const st=STATION[S.radio];if(!ac||!st||ac.state!=='running')return;
+  if(mNext<ac.currentTime)mNext=ac.currentTime+0.05;
+  while(mNext<ac.currentTime+0.3){st.play(mStep,mNext);mNext+=st.dur;mStep++;}
+}
+function setRadio(id){
+  S.radio=id;save();
+  if(mTimer){clearInterval(mTimer);mTimer=null;}
+  if(!ac||id==='off')return;
+  if(!mGain){mGain=ac.createGain();mGain.gain.value=0.6;mGain.connect(ac.destination);}
+  mStep=0;mNext=ac.currentTime+0.25;mTimer=setInterval(radioTick,100);
+}
+function nextRadio(){const i=RADIO.findIndex(r=>r.id===S.radio);setRadio(RADIO[(i+1)%RADIO.length].id);}
+document.addEventListener('visibilitychange',()=>{if(!ac)return;try{if(document.hidden)ac.suspend();else ac.resume();}catch(e){}});
 
 /* ---------- motion sensors ---------- */
 const motion={on:false,tilt:0,m:0,hist:[],grav:null};
@@ -213,7 +272,7 @@ function say(t,d){G.msg=t;G.msgT=d||1.8;}
 function ring(x,y,sc){G.rings.push({x,y,sc,t:0});}
 
 function start(){
-  initAudio();askMotion();
+  initAudio();askMotion();setRadio(S.radio);
   try{if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});}catch(e){}
   setState('idle');
   setTimeout(()=>{if(!motion.on)say('No motion sensor found: using touch controls',3.5);},1500);
@@ -612,6 +671,8 @@ function drawHUD(){
     btn('Shop',x0+bw+gap,14,bw,36,()=>{G.ui='shop';});
     btn('Log',x0+2*(bw+gap),14,bw,36,()=>{G.ui='log';G.logTab=S.loc;});
     txt(curLoc().name+'  ·  '+rod().name+' casts up to '+rod().range+' m',W/2,70,12,'rgba(255,255,255,0.9)',null,600,W-24);
+    {const rn=RADIO.find(r=>r.id===S.radio).name,on=S.radio!=='off';
+     btn('♪  '+rn,12,84,150,32,nextRadio,on?{size:12,bg:'rgba(255,217,160,0.92)',fg:'#0b2038'}:{size:12});}
     if(SW.phase>0)pill('Now whip it forward!',W/2,H*0.2,18,'#0b2038','#ffd9a0');
     else if(G.armed)pill(mo?'Swing forward and let go!':'Flick up and let go!',W/2,H*0.2,17,'#0b2038','#ffd9a0');
     else pill(mo?'Swing the phone back, then whip it forward':'Flick upward to cast',W/2,H*0.2,16);
